@@ -26,7 +26,10 @@ import com.thelightphone.lp3Keyboard.ui.KeyboardOptions
 import com.thelightphone.lp3Keyboard.ui.LayoutOptions
 import com.thelightphone.lp3Keyboard.ui.Lp3KeyboardSwipeCallback
 import com.thelightphone.lp3Keyboard.ui.keyboardOptions
+import com.thelightphone.lp3Keyboard.ui.layout.Layout
+import com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem
 import com.thelightphone.lp3Keyboard.ui.layout.buildRootViewModel
+import com.thelightphone.lp3Keyboard.ui.viewmodel.BilingualLp3KeyboardViewModel
 import com.thelightphone.lp3Keyboard.ui.viewmodel.Lp3KeyboardViewModel
 import com.thelightphone.lp3Keyboard.ui.viewmodel.TextFieldKeyboardCallback
 import com.thelightphone.lp3Keyboard.textentry.TextEntryMode
@@ -81,12 +84,27 @@ class TextEntryActivity : AppCompatActivity() {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                // only show the close button on sub-layouts (e.g. emoji), where it returns to letters
+                val optionsForLayout = { it: Layout -> LayoutOptions(displayCloseButton = !it.isRootLayout) }
+                if (layout == LayoutRegistryItem.EnArBilingual) {
+                    // same language memory as the system keyboard
+                    return BilingualLp3KeyboardViewModel.englishArabic(
+                        textState.editor,
+                        object : Lp3KeyboardSwipeCallback<Unit> {},
+                        haptic = textState::tick,
+                        optionsForLayout = optionsForLayout,
+                        keyboardOptionsFlow = textState.keyboardOptions,
+                        initialIndex = LayoutPreferences.getBilingualLanguage(this@TextEntryActivity),
+                        onLanguageChanged = {
+                            LayoutPreferences.setBilingualLanguage(this@TextEntryActivity, it)
+                        },
+                    ) as T
+                }
                 return layout.buildRootViewModel(
                     textState.editor,
                     object : Lp3KeyboardSwipeCallback<Unit> {},
                     haptic = textState::tick,
-                    // only show the close button on sub-layouts (e.g. emoji), where it returns to letters
-                    optionsForLayout = { LayoutOptions(displayCloseButton = !it.isRootLayout) },
+                    optionsForLayout = optionsForLayout,
                     keyboardOptionsFlow = textState.keyboardOptions,
                 ) as T
             }
@@ -180,7 +198,7 @@ class TextEntryViewModel(app: Application) : AndroidViewModel(app) {
         state,
         // a single line has nowhere for return to go, so it finishes with the caller's action
         onReturn = { request.returnActionId?.let(::act) },
-        onCapsModeChange = { keyboardViewModel?.setCapsMode(it) },
+        onCapsModeChange = { keyboardViewModel?.setCapsMode(it && request.autoCapitalize) },
     )
 
     val text: String get() = state.text.toString()
